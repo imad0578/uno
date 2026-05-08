@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UNO Online</title>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --red: #E83838; --blue: #2B7FE8; --green: #27AE60; --yellow: #F0B429;
+    --bg: #0f0f1a; --surface: #1a1a2e; --surface2: #252540;
+    --border: rgba(255,255,255,0.08); --text: #f0f0f5; --muted: #888;
+    --accent: #7c4dff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Cairo', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+  
+  /* Background */
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: radial-gradient(ellipse 80% 60% at 20% 10%, rgba(124,77,255,0.12) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 50% at 80% 90%, rgba(43,127,232,0.1) 0%, transparent 60%);
+  }
+  
+  /* SCREENS */
+  .screen { position: relative; z-index: 1; min-height: 100vh; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 2rem; }
+  .screen.active { display: flex; }
+  
+  /* LOGO */
+  .logo { font-family: 'Righteous', cursive; font-size: 4rem; line-height: 1;
+    background: linear-gradient(135deg, #E8383880, #F0B42980, #27AE6080, #2B7FE880);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 30px rgba(124,77,255,0.5));
+    margin-bottom: 0.5rem; }
+  .tagline { color: var(--muted); font-size: 0.9rem; letter-spacing: 0.15em; margin-bottom: 3rem; text-transform: uppercase; }
+  
+  /* CARDS */
+  .card-ui { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 2rem; width: 100%; max-width: 420px; }
+  .card-ui h2 { font-size: 1.2rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--text); }
+  
+  /* INPUTS */
+  input, select { width: 100%; padding: 0.8rem 1rem; background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-family: 'Cairo', sans-serif; font-size: 0.95rem; outline: none; transition: border-color 0.2s; margin-bottom: 0.75rem; }
+  input:focus, select:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--muted); }
+  
+  /* BUTTONS */
+  .btn { width: 100%; padding: 0.85rem; border: none; border-radius: 12px; font-family: 'Cairo', sans-serif; font-size: 1rem; font-weight: 700; cursor: pointer; transition: all 0.15s; }
+  .btn-primary { background: var(--accent); color: white; }
+  .btn-primary:hover { background: #9c6fff; transform: translateY(-1px); box-shadow: 0 4px 20px rgba(124,77,255,0.4); }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); margin-top: 0.5rem; }
+  .btn-secondary:hover { background: #2e2e50; }
+  .btn-danger { background: #c0392b; color: white; margin-top: 0.5rem; }
+  .btn-danger:hover { background: #e74c3c; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
+  
+  .divider { display: flex; align-items: center; gap: 1rem; margin: 1rem 0; color: var(--muted); font-size: 0.8rem; }
+  .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  
+  .type-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 0.75rem; }
+  .type-btn { padding: 0.7rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--muted); cursor: pointer; font-family: 'Cairo', sans-serif; font-size: 0.9rem; transition: all 0.15s; text-align: center; }
+  .type-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+  
+  /* LOBBY */
+  #lobby-screen { justify-content: flex-start; padding: 1.5rem; }
+  .lobby-header { width: 100%; max-width: 900px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; flex-wrap: gap; gap: 1rem; }
+  .logo-sm { font-family: 'Righteous', cursive; font-size: 2rem; background: linear-gradient(135deg, #E83838, #F0B429, #27AE60, #2B7FE8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .user-badge { background: var(--surface); border: 1px solid var(--border); padding: 0.5rem 1rem; border-radius: 30px; font-size: 0.9rem; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  
+  .rooms-grid { width: 100%; max-width: 900px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+  .room-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.25rem; cursor: pointer; transition: all 0.15s; position: relative; overflow: hidden; }
+  .room-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 4px 20px rgba(124,77,255,0.2); }
+  .room-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, var(--red), var(--blue), var(--green), var(--yellow)); }
+  .room-name { font-weight: 700; font-size: 1.05rem; margin-bottom: 0.3rem; }
+  .room-host { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.75rem; }
+  .room-meta { display: flex; align-items: center; justify-content: space-between; }
+  .room-players { font-size: 0.85rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .badge { font-size: 0.7rem; padding: 3px 10px; border-radius: 20px; font-weight: 700; }
+  .badge-lock { background: rgba(240,180,41,0.15); color: var(--yellow); }
+  .badge-open { background: rgba(39,174,96,0.15); color: var(--green); }
+  .badge-full { background: rgba(232,56,56,0.15); color: var(--red); }
+  .badge-ingame { background: rgba(124,77,255,0.15); color: var(--accent); }
+  .no-rooms { text-align: center; color: var(--muted); padding: 3rem; grid-column: 1/-1; }
+  .no-rooms .big { font-size: 3rem; margin-bottom: 1rem; }
+  
+  .lobby-actions { width: 100%; max-width: 900px; display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+  .lobby-actions .btn { width: auto; flex: 1; min-width: 140px; }
+  
+  /* ROOM SCREEN */
+  #room-screen { justify-content: flex-start; padding: 1.5rem; }
+  .room-header { width: 100%; max-width: 700px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.25rem 1.5rem; margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+  .room-title { font-family: 'Righteous', cursive; font-size: 1.4rem; }
+  .room-code { background: var(--surface2); border-radius: 8px; padding: 4px 12px; font-size: 0.8rem; color: var(--muted); cursor: pointer; }
+  .room-code:hover { color: var(--text); }
+  
+  .players-list { width: 100%; max-width: 700px; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px,1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+  .player-slot { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; text-align: center; transition: all 0.2s; }
+  .player-slot.filled { border-color: rgba(124,77,255,0.3); }
+  .player-slot.host-slot { border-color: rgba(240,180,41,0.4); }
+  .player-avatar { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: 700; margin: 0 auto 0.5rem; }
+  .player-slot-name { font-size: 0.9rem; font-weight: 600; }
+  .player-slot-role { font-size: 0.75rem; color: var(--muted); }
+  .empty-slot { border-style: dashed; opacity: 0.4; }
+  .empty-slot .player-avatar { background: var(--surface2); color: var(--muted); }
+  
+  .ready-section { width: 100%; max-width: 700px; display: flex; gap: 1rem; flex-wrap: wrap; }
+  .ready-section .btn { flex: 1; min-width: 140px; }
+  
+  /* GAME SCREEN */
+  #game-screen { justify-content: flex-start; padding: 1rem; }
+  .game-wrap { width: 100%; max-width: 900px; }
+  .game-status { display: flex; align-items: center; justify-content: space-between; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 0.75rem 1.25rem; margin-bottom: 1rem; font-size: 0.9rem; flex-wrap: wrap; gap: 0.5rem; }
+  #status-msg { color: var(--accent); font-weight: 700; font-size: 1rem; }
+  
+  .other-players { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .other-player-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.75rem 1rem; flex: 1; min-width: 120px; text-align: center; transition: all 0.3s; }
+  .other-player-box.current-turn { border-color: var(--yellow); box-shadow: 0 0 12px rgba(240,180,41,0.3); }
+  .op-name { font-size: 0.85rem; font-weight: 700; margin-bottom: 0.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .op-cards { font-size: 0.75rem; color: var(--muted); }
+  .op-card-icons { display: flex; gap: 3px; justify-content: center; margin-top: 4px; flex-wrap: wrap; }
+  .op-card-mini { width: 10px; height: 16px; border-radius: 2px; background: var(--accent); opacity: 0.6; }
+  
+  .table-area { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 2rem; display: flex; align-items: center; justify-content: center; gap: 2rem; margin-bottom: 1rem; position: relative; min-height: 160px; }
+  .table-area::before { content: ''; position: absolute; inset: 0; border-radius: 20px; background: radial-gradient(circle at 50% 50%, rgba(124,77,255,0.05) 0%, transparent 70%); pointer-events: none; }
+  
+  /* UNO CARDS */
+  .uno-card { width: 70px; height: 105px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; font-weight: 700; font-family: 'Righteous', cursive; border: 3px solid rgba(255,255,255,0.2); position: relative; user-select: none; flex-shrink: 0; }
+  .uno-card::before { content: '●'; position: absolute; top: 5px; right: 8px; font-size: 0.7rem; opacity: 0.5; }
+  .uno-card::after { content: '●'; position: absolute; bottom: 5px; left: 8px; font-size: 0.7rem; opacity: 0.5; transform: rotate(180deg); }
+  .uno-card.red { background: radial-gradient(circle at 30% 30%, #ff6b6b, var(--red)); color: white; }
+  .uno-card.blue { background: radial-gradient(circle at 30% 30%, #74b0f7, var(--blue)); color: white; }
+  .uno-card.green { background: radial-gradient(circle at 30% 30%, #55d38a, var(--green)); color: white; }
+  .uno-card.yellow { background: radial-gradient(circle at 30% 30%, #ffd966, var(--yellow)); color: #333; }
+  .uno-card.wild { background: conic-gradient(var(--red) 0 25%, var(--blue) 25% 50%, var(--green) 50% 75%, var(--yellow) 75% 100%); color: white; border-color: rgba(255,255,255,0.4); text-shadow: 0 1px 3px rgba(0,0,0,0.5); }
+  .uno-card.back { background: radial-gradient(circle at 30% 30%, #9c6fff, #3d1a8a); color: rgba(255,255,255,0.6); font-size: 1.2rem; }
+  
+  .draw-pile { cursor: pointer; transition: transform 0.15s; }
+  .draw-pile:hover { transform: translateY(-4px); box-shadow: 0 8px 20px rgba(124,77,255,0.4); }
+  
+  /* Player hand */
+  .player-section { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 1.25rem; }
+  .player-section h3 { font-size: 0.9rem; color: var(--muted); margin-bottom: 1rem; display: flex; align-items: center; gap: 8px; }
+  .my-hand { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .hand-card { cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
+  .hand-card.playable:hover { transform: translateY(-12px); box-shadow: 0 12px 24px rgba(0,0,0,0.5); }
+  .hand-card.not-playable { opacity: 0.45; cursor: not-allowed; }
+  .hand-card.selected { transform: translateY(-16px) !important; box-shadow: 0 0 0 3px white, 0 16px 28px rgba(0,0,0,0.5) !important; }
+  
+  /* Color picker */
+  .color-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(4px); }
+  .color-modal-inner { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 2rem; text-align: center; }
+  .color-modal-inner h3 { margin-bottom: 1.5rem; font-size: 1.2rem; }
+  .color-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .color-choice { width: 80px; height: 80px; border-radius: 50%; cursor: pointer; border: 4px solid transparent; transition: all 0.15s; }
+  .color-choice:hover { transform: scale(1.1); border-color: white; }
+  .color-choice.red { background: var(--red); }
+  .color-choice.blue { background: var(--blue); }
+  .color-choice.green { background: var(--green); }
+  .color-choice.yellow { background: var(--yellow); }
+  
+  /* Toast */
+  .toast { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 0.75rem 1.5rem; font-size: 0.9rem; z-index: 200; animation: toastIn 0.3s ease; }
+  @keyframes toastIn { from{opacity:0;transform:translate(-50%,-10px)} to{opacity:1;transform:translate(-50%,0)} }
+  .toast.success { border-color: var(--green); color: #55d38a; }
+  .toast.error { border-color: var(--red); color: #ff6b6b; }
+  .toast.info { border-color: var(--accent); color: #9c6fff; }
+  
+  /* Win screen */
+  .win-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 150; flex-direction: column; gap: 1.5rem; backdrop-filter: blur(6px); }
+  .win-overlay.show { display: flex; }
+  .win-text { font-family: 'Righteous', cursive; font-size: 3rem; text-align: center; }
+  .win-text.winner { background: linear-gradient(135deg, #F0B429, #E8D838); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .win-text.loser { color: var(--red); }
+  
+  /* UNO btn */
+  #uno-call-btn { position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%); background: var(--red); color: white; font-family: 'Righteous', cursive; font-size: 1.5rem; padding: 0.75rem 3rem; border: none; border-radius: 50px; cursor: pointer; box-shadow: 0 4px 20px rgba(232,56,56,0.5); display: none; z-index: 50; animation: bounce 0.5s infinite alternate; }
+  @keyframes bounce { from{transform:translateX(-50%) scale(1)} to{transform:translateX(-50%) scale(1.05)} }
+  
+  .dir-indicator { font-size: 1.5rem; }
+  
+  #current-color-badge { padding: 4px 14px; border-radius: 20px; font-size: 0.8rem; font-weight: 700; }
+  #current-color-badge.red { background: rgba(232,56,56,0.2); color: #ff6b6b; }
+  #current-color-badge.blue { background: rgba(43,127,232,0.2); color: #74b0f7; }
+  #current-color-badge.green { background: rgba(39,174,96,0.2); color: #55d38a; }
+  #current-color-badge.yellow { background: rgba(240,180,41,0.2); color: #ffd966; }
+  
+  @media(max-width: 600px) {
+    .logo { font-size: 2.5rem; }
+    .uno-card { width: 54px; height: 82px; font-size: 1.2rem; }
+    .table-area { gap: 1rem; padding: 1.25rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOGIN SCREEN -->
+<div class="screen active" id="login-screen">
+  <div class="logo">UNO</div>
+  <div class="tagline">العب مع أصحابك أونلاين</div>
+  <div class="card-ui">
+    <h2>ادخل اسمك للبداية</h2>
+    <input type="text" id="username-input" placeholder="اسمك في اللعبة..." maxlength="20">
+    <button class="btn btn-primary" onclick="enterLobby()">ادخل اللوبي ←</button>
+  </div>
+</div>
+
+<!-- LOBBY SCREEN -->
+<div class="screen" id="lobby-screen">
+  <div class="lobby-header">
+    <div class="logo-sm">UNO</div>
+    <div class="user-badge"><div class="dot"></div><span id="display-name"></span></div>
+  </div>
+  <div class="lobby-actions">
+    <button class="btn btn-primary" onclick="showCreateRoom()">+ إنشاء روم</button>
+    <button class="btn btn-secondary" onclick="loadRooms()">↻ تحديث</button>
+    <button class="btn btn-secondary" onclick="showJoinById()">ادخل برقم الروم</button>
+  </div>
+  <div class="rooms-grid" id="rooms-grid">
+    <div class="no-rooms"><div class="big">🃏</div>لا توجد روومات حالياً</div>
+  </div>
+</div>
+
+<!-- CREATE ROOM MODAL -->
+<div id="create-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:100; align-items:center; justify-content:center; backdrop-filter:blur(4px);">
+  <div class="card-ui" style="max-width:380px;">
+    <h2>إنشاء روم جديد</h2>
+    <input type="text" id="room-name-input" placeholder="اسم الروم..." maxlength="30">
+    <div class="type-toggle">
+      <div class="type-btn active" id="type-public" onclick="setRoomType('public')">🌍 عام</div>
+      <div class="type-btn" id="type-private" onclick="setRoomType('private')">🔒 خاص</div>
+    </div>
+    <div id="password-field" style="display:none;">
+      <input type="password" id="room-pass-input" placeholder="كلمة المرور...">
+    </div>
+    <select id="max-players-input">
+      <option value="2">2 لاعبين</option>
+      <option value="3">3 لاعبين</option>
+      <option value="4" selected>4 لاعبين</option>
+    </select>
+    <button class="btn btn-primary" onclick="createRoom()">إنشاء الروم</button>
+    <button class="btn btn-secondary" onclick="closeModal('create-modal')">إلغاء</button>
+  </div>
+</div>
+
+<!-- JOIN PRIVATE MODAL -->
+<div id="join-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:100; align-items:center; justify-content:center; backdrop-filter:blur(4px);">
+  <div class="card-ui" style="max-width:380px;">
+    <h2 id="join-modal-title">انضم بكلمة المرور</h2>
+    <input type="password" id="join-pass-input" placeholder="كلمة المرور...">
+    <button class="btn btn-primary" onclick="confirmJoin()">انضم</button>
+    <button class="btn btn-secondary" onclick="closeModal('join-modal')">إلغاء</button>
+  </div>
+</div>
+
+<!-- JOIN BY ID MODAL -->
+<div id="join-id-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:100; align-items:center; justify-content:center; backdrop-filter:blur(4px);">
+  <div class="card-ui" style="max-width:380px;">
+    <h2>ادخل رقم الروم</h2>
+    <input type="text" id="room-id-input" placeholder="رقم الروم...">
+    <button class="btn btn-primary" onclick="joinById()">بحث وانضم</button>
+    <button class="btn btn-secondary" onclick="closeModal('join-id-modal')">إلغاء</button>
+  </div>
+</div>
+
+<!-- ROOM SCREEN -->
+<div class="screen" id="room-screen">
+  <div class="room-header">
+    <div>
+      <div class="room-title" id="room-display-name">الروم</div>
+      <div id="room-display-id" class="room-code" onclick="copyRoomCode()" title="اضغط للنسخ">📋 رقم الروم</div>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <button class="btn btn-primary" id="start-btn" onclick="startGame()" style="width:auto;padding:0.5rem 1.25rem;display:none;">▶ ابدأ اللعبة</button>
+      <button class="btn btn-secondary" onclick="leaveRoom()" style="width:auto;padding:0.5rem 1rem;">← خروج</button>
+    </div>
+  </div>
+  <div class="players-list" id="players-list"></div>
+  <div class="ready-section" id="ready-section" style="max-width:700px;width:100%;">
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1rem;flex:1;font-size:0.85rem;color:var(--muted);">
+      في انتظار اللاعبين... شارك رقم الروم مع أصحابك!
+    </div>
+  </div>
+</div>
+
+<!-- GAME SCREEN -->
+<div class="screen" id="game-screen">
+  <div class="game-wrap">
+    <div class="game-status">
+      <span id="status-msg">جاري اللعبة...</span>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="current-color-badge" class="red">🔴 أحمر</span>
+        <span class="dir-indicator" id="dir-icon">↻</span>
+      </div>
+      <button class="btn btn-secondary" onclick="leaveRoom()" style="width:auto;padding:4px 12px;font-size:0.8rem;">خروج</button>
+    </div>
+    <div class="other-players" id="other-players"></div>
+    <div class="table-area">
+      <div id="draw-pile-card" class="uno-card back draw-pile" onclick="drawFromPile()" title="اسحب ورقة">🂠</div>
+      <div id="top-card-display" class="uno-card red">5</div>
+    </div>
+    <div class="player-section">
+      <h3>🃏 أوراقك (<span id="my-card-count">0</span>)</h3>
+      <div class="my-hand" id="my-hand"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Color Picker -->
+<div class="color-modal" id="color-picker" style="display:none;">
+  <div class="color-modal-inner">
+    <h3>اختار لون</h3>
+    <div class="color-grid">
+      <div class="color-choice red" onclick="chooseColor('red')"></div>
+      <div class="color-choice blue" onclick="chooseColor('blue')"></div>
+      <div class="color-choice green" onclick="chooseColor('green')"></div>
+      <div class="color-choice yellow" onclick="chooseColor('yellow')"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Win Overlay -->
+<div class="win-overlay" id="win-overlay">
+  <div id="win-text" class="win-text"></div>
+  <div id="win-sub" style="color:var(--muted);font-size:1rem;"></div>
+  <button class="btn btn-primary" style="width:auto;padding:0.75rem 2rem;margin-top:1rem;" onclick="leaveRoom()">العب مرة ثانية</button>
+</div>
+
+<!-- UNO Button -->
+<button id="uno-call-btn" onclick="callUNO()">UNO!</button>
+
+<script>
+// ===== FIREBASE CONFIG =====
+// استخدم Firebase مجاني - أنشئ مشروع على console.firebase.google.com
+// وضع الـ config هنا:
+const firebaseConfig = {
+  apiKey: "AIzaSyDEMO_REPLACE_WITH_YOUR_KEY",
+  authDomain: "your-project.firebaseapp.com",
+  databaseURL: "https://your-project-default-rtdb.firebaseio.com",
+  projectId: "your-project-id",
+  storageBucket: "your-project.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000:web:0000"
+};
+
+// ===== DEMO MODE (بدون Firebase - للتجربة المحلية) =====
+let DEMO_MODE = true; // غيّرها إلى false بعد إضافة Firebase
+let demoRooms = {};
+let demoListeners = {};
+
+firebase.initializeApp(firebaseConfig);
+const db = DEMO_MODE ? null : firebase.database();
+
+// ===== STATE =====
+let myName = '', myId = '', currentRoomId = null, isHost = false;
+let gameState = null, myHand = [], pendingWild = false;
+let roomType = 'public', joinTargetRoom = null;
+let roomListener = null, gameListener = null;
+
+const COLORS = ['red','blue','green','yellow'];
+const COLOR_NAMES = {red:'أحمر',blue:'أزرق',green:'أخضر',yellow:'أصفر'};
+const AVATARS = ['🦁','🐯','🦊','🐺','🦝','🐻','🐼','🦄','🐲','🦋'];
+const AVATAR_BG = ['#7c4dff','#E8385A','#2B7FE8','#27AE60','#F0B429','#E84393'];
+
+function uid() { return Math.random().toString(36).substr(2,9); }
+function cardLabel(c) {
+  if(c.value==='wild') return '🌈'; if(c.value==='wild+4') return '+4';
+  if(c.value==='skip') return '⊘'; if(c.value==='reverse') return '↺';
+  if(c.value==='+2') return '+2'; return c.value;
+}
+
+// ===== DB HELPERS (Demo + Firebase) =====
+function dbSet(path, data) {
+  if(DEMO_MODE) {
+    const parts = path.split('/').filter(Boolean);
+    let obj = demoRooms;
+    for(let i=0;i<parts.length-1;i++) { if(!obj[parts[i]]) obj[parts[i]]={} ; obj=obj[parts[i]]; }
+    obj[parts[parts.length-1]] = JSON.parse(JSON.stringify(data));
+    triggerListeners(path, data);
+    return Promise.resolve();
+  }
+  return db.ref(path).set(data);
+}
+function dbUpdate(path, data) {
+  if(DEMO_MODE) {
+    const parts = path.split('/').filter(Boolean);
+    let obj = demoRooms;
+    for(let i=0;i<parts.length-1;i++) { if(!obj[parts[i]]) obj[parts[i]]={} ; obj=obj[parts[i]]; }
+    if(typeof obj[parts[parts.length-1]] !== 'object') obj[parts[parts.length-1]] = {};
+    Object.assign(obj[parts[parts.length-1]], JSON.parse(JSON.stringify(data)));
+    triggerListeners(path, obj[parts[parts.length-1]]);
+    return Promise.resolve();
+  }
+  return db.ref(path).update(data);
+}
+function dbGet(path) {
+  if(DEMO_MODE) {
+    const parts = path.split('/').filter(Boolean);
+    let obj = demoRooms;
+    for(let p of parts) { if(!obj||typeof obj!=='object') return Promise.resolve(null); obj=obj[p]; }
+    return Promise.resolve(obj !== undefined ? obj : null);
+  }
+  return db.ref(path).get().then(s=>s.val());
+}
+function dbRemove(path) {
+  if(DEMO_MODE) {
+    const parts = path.split('/').filter(Boolean);
+    let obj = demoRooms;
+    for(let i=0;i<parts.length-1;i++) { if(!obj[parts[i]]) return Promise.resolve(); obj=obj[parts[i]]; }
+    delete obj[parts[parts.length-1]];
+    return Promise.resolve();
+  }
+  return db.ref(path).remove();
+}
+function dbOn(path, cb) {
+  if(DEMO_MODE) {
+    if(!demoListeners[path]) demoListeners[path]=[];
+    demoListeners[path].push(cb);
+    // immediate call
+    dbGet(path).then(d=>cb(d));
+    return ()=>{ demoListeners[path]=demoListeners[path].filter(f=>f!==cb); };
+  }
+  const ref = db.ref(path);
+  ref.on('value', s=>cb(s.val()));
+  return ()=>ref.off('value');
+}
+function triggerListeners(path, data) {
+  const parts = path.split('/').filter(Boolean);
+  for(let len=1;len<=parts.length;len++) {
+    const p = '/'+parts.slice(0,len).join('/');
+    if(demoListeners[p]) {
+      dbGet(p).then(d=>{ if(demoListeners[p]) demoListeners[p].forEach(f=>f(d)); });
+    }
+  }
+}
+
+// ===== SCREENS =====
+function showScreen(id) { document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); document.getElementById(id).classList.add('active'); }
+function showModal(id) { document.getElementById(id).style.display='flex'; }
+function closeModal(id) { document.getElementById(id).style.display='none'; }
+function toast(msg,type='info') {
+  const t=document.createElement('div'); t.className=`toast ${type}`; t.textContent=msg;
+  document.body.appendChild(t); setTimeout(()=>t.remove(),3000);
+}
+
+// ===== AUTH =====
+function enterLobby() {
+  const n = document.getElementById('username-input').value.trim();
+  if(!n) { toast('أدخل اسمك أولاً','error'); return; }
+  myName = n; myId = uid();
+  document.getElementById('display-name').textContent = myName;
+  showScreen('lobby-screen');
+  loadRooms();
+}
+
+// ===== LOBBY =====
+function setRoomType(t) {
+  roomType=t;
+  document.getElementById('type-public').classList.toggle('active',t==='public');
+  document.getElementById('type-private').classList.toggle('active',t==='private');
+  document.getElementById('password-field').style.display=t==='private'?'block':'none';
+}
+function showCreateRoom() { document.getElementById('room-name-input').value=''; document.getElementById('room-pass-input').value=''; setRoomType('public'); showModal('create-modal'); }
+function showJoinById() { document.getElementById('room-id-input').value=''; showModal('join-id-modal'); }
+
+async function loadRooms() {
+  const rooms = await dbGet('/rooms');
+  const grid = document.getElementById('rooms-grid');
+  if(!rooms || !Object.keys(rooms).length) { grid.innerHTML='<div class="no-rooms"><div class="big">🃏</div>لا توجد روومات حالياً</div>'; return; }
+  grid.innerHTML='';
+  for(const [id,r] of Object.entries(rooms)) {
+    const players = r.players ? Object.keys(r.players).length : 0;
+    const max = r.maxPlayers || 4;
+    const full = players >= max;
+    const inGame = r.status === 'playing';
+    let badge = r.isPrivate ? `<span class="badge badge-lock">🔒 خاص</span>` : `<span class="badge badge-open">🌍 عام</span>`;
+    if(full) badge += ` <span class="badge badge-full">ممتلئ</span>`;
+    if(inGame) badge += ` <span class="badge badge-ingame">في اللعبة</span>`;
+    grid.innerHTML += `<div class="room-card" onclick="joinRoom('${id}')">
+      <div class="room-name">${r.name}</div>
+      <div class="room-host">المضيف: ${r.hostName}</div>
+      <div class="room-meta">
+        <span class="room-players">👥 ${players}/${max}</span>
+        <div>${badge}</div>
+      </div>
+    </div>`;
+  }
+}
+
+async function createRoom() {
+  const name = document.getElementById('room-name-input').value.trim();
+  if(!name) { toast('أدخل اسم الروم','error'); return; }
+  const pass = roomType==='private' ? document.getElementById('room-pass-input').value : '';
+  if(roomType==='private' && !pass) { toast('أدخل كلمة مرور','error'); return; }
+  const maxP = parseInt(document.getElementById('max-players-input').value);
+  const rid = uid();
+  const room = { name, hostId: myId, hostName: myName, isPrivate: roomType==='private', password: pass, maxPlayers: maxP, status: 'waiting', players: { [myId]: { name: myName, id: myId, avatar: AVATARS[Math.floor(Math.random()*AVATARS.length)], color: AVATAR_BG[Math.floor(Math.random()*AVATAR_BG.length)], ready: false } } };
+  await dbSet(`/rooms/${rid}`, room);
+  closeModal('create-modal');
+  currentRoomId = rid; isHost = true;
+  enterRoom(rid);
+}
+
+async function joinRoom(rid) {
+  const room = await dbGet(`/rooms/${rid}`);
+  if(!room) { toast('الروم غير موجود','error'); loadRooms(); return; }
+  const players = room.players ? Object.keys(room.players).length : 0;
+  if(players >= room.maxPlayers) { toast('الروم ممتلئ','error'); return; }
+  if(room.status==='playing') { toast('اللعبة بدأت بالفعل','error'); return; }
+  if(room.isPrivate) {
+    joinTargetRoom = rid;
+    document.getElementById('join-modal-title').textContent = `كلمة مرور: ${room.name}`;
+    document.getElementById('join-pass-input').value='';
+    showModal('join-modal');
+  } else {
+    await doJoinRoom(rid);
+  }
+}
+
+async function confirmJoin() {
+  const pass = document.getElementById('join-pass-input').value;
+  const room = await dbGet(`/rooms/${joinTargetRoom}`);
+  if(room.password !== pass) { toast('كلمة مرور خاطئة','error'); return; }
+  closeModal('join-modal');
+  await doJoinRoom(joinTargetRoom);
+}
+
+async function joinById() {
+  const rid = document.getElementById('room-id-input').value.trim();
+  if(!rid) { toast('أدخل رقم الروم','error'); return; }
+  closeModal('join-id-modal');
+  await joinRoom(rid);
+}
+
+async function doJoinRoom(rid) {
+  const avatar = AVATARS[Math.floor(Math.random()*AVATARS.length)];
+  const color = AVATAR_BG[Math.floor(Math.random()*AVATAR_BG.length)];
+  await dbSet(`/rooms/${rid}/players/${myId}`, { name: myName, id: myId, avatar, color, ready: false });
+  currentRoomId = rid; isHost = false;
+  enterRoom(rid);
+}
+
+// ===== ROOM =====
+function enterRoom(rid) {
+  showScreen('room-screen');
+  document.getElementById('room-display-id').textContent = `📋 رقم الروم: ${rid}`;
+  if(roomListener) roomListener();
+  roomListener = dbOn(`/rooms/${rid}`, data => {
+    if(!data) { toast('الروم أُغلق','error'); backToLobby(); return; }
+    document.getElementById('room-display-name').textContent = data.name;
+    isHost = data.hostId === myId;
+    document.getElementById('start-btn').style.display = isHost ? 'block' : 'none';
+    renderRoomPlayers(data);
+    if(data.status==='playing' && data.game) {
+      if(gameListener) gameListener();
+      gameListener = dbOn(`/rooms/${rid}/game`, gd => { if(gd) onGameUpdate(gd); });
+      showScreen('game-screen');
+      if(roomListener) { roomListener(); roomListener=null; }
+    }
+  });
+}
+
+function renderRoomPlayers(data) {
+  const players = data.players || {};
+  const max = data.maxPlayers || 4;
+  const pArr = Object.values(players);
+  let html = '';
+  for(let i=0;i<max;i++) {
+    if(i<pArr.length) {
+      const p=pArr[i], isMe=p.id===myId, isH=p.id===data.hostId;
+      html+=`<div class="player-slot filled ${isH?'host-slot':''}">
+        <div class="player-avatar" style="background:${p.color}">${p.avatar}</div>
+        <div class="player-slot-name">${p.name}${isMe?' (أنت)':''}</div>
+        <div class="player-slot-role">${isH?'👑 المضيف':'🎮 لاعب'}</div>
+      </div>`;
+    } else {
+      html+=`<div class="player-slot empty-slot"><div class="player-avatar" style="background:var(--surface2);color:var(--muted)">?</div><div class="player-slot-name" style="color:var(--muted)">في انتظار...</div></div>`;
+    }
+  }
+  document.getElementById('players-list').innerHTML = html;
+}
+
+function copyRoomCode() {
+  navigator.clipboard.writeText(currentRoomId).then(()=>toast('تم نسخ رقم الروم','success')).catch(()=>toast('الرقم: '+currentRoomId,'info'));
+}
+
+async function leaveRoom() {
+  if(currentRoomId) {
+    if(isHost) { await dbRemove(`/rooms/${currentRoomId}`); }
+    else { await dbRemove(`/rooms/${currentRoomId}/players/${myId}`); }
+  }
+  if(roomListener){roomListener();roomListener=null;}
+  if(gameListener){gameListener();gameListener=null;}
+  currentRoomId=null; isHost=false; gameState=null; myHand=[]; pendingWild=false;
+  document.getElementById('win-overlay').classList.remove('show');
+  document.getElementById('uno-call-btn').style.display='none';
+  showScreen('lobby-screen'); loadRooms();
+}
+
+// ===== GAME =====
+function buildDeck(){
+  const V=['0','1','2','3','4','5','6','7','8','9','skip','reverse','+2'];
+  let d=[];
+  for(let c of COLORS){for(let v of V)d.push({color:c,value:v});for(let v of V)if(v!=='0')d.push({color:c,value:v});}
+  for(let i=0;i<4;i++){d.push({color:'wild',value:'wild'});d.push({color:'wild',value:'wild+4'});}
+  return d;
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+
+async function startGame() {
+  const room = await dbGet(`/rooms/${currentRoomId}`);
+  if(!room) return;
+  const players = Object.values(room.players||{});
+  if(players.length < 2) { toast('تحتاج لاعبين على الأقل','error'); return; }
+  
+  let deck = shuffle(buildDeck());
+  let hands = {};
+  for(const p of players) {
+    hands[p.id] = [];
+    for(let i=0;i<7;i++) hands[p.id].push(deck.pop());
+  }
+  let topCard = deck.pop();
+  while(topCard.value==='wild'||topCard.value==='wild+4'){deck.unshift(topCard);topCard=deck.pop();}
+  
+  const turnOrder = players.map(p=>p.id);
+  const game = {
+    deck: deck,
+    hands: hands,
+    topCard: topCard,
+    currentColor: topCard.color,
+    turnIndex: 0,
+    turnOrder: turnOrder,
+    direction: 1,
+    status: 'playing',
+    lastAction: 'بدأت اللعبة!',
+    playerNames: Object.fromEntries(players.map(p=>[p.id,p.name])),
+    playerAvatars: Object.fromEntries(players.map(p=>[p.id,p.avatar])),
+    playerColors: Object.fromEntries(players.map(p=>[p.id,p.color])),
+    handCounts: Object.fromEntries(players.map(p=>[p.id,7]))
+  };
+  
+  await dbSet(`/rooms/${currentRoomId}/status`, 'playing');
+  await dbSet(`/rooms/${currentRoomId}/game`, game);
+}
+
+function onGameUpdate(gd) {
+  gameState = gd;
+  if(!gd) return;
+  
+  myHand = (gd.hands && gd.hands[myId]) || [];
+  renderGameUI(gd);
+  
+  if(gd.status==='finished') {
+    showWin(gd);
+  }
+}
+
+function renderGameUI(gd) {
+  const currentTurnId = gd.turnOrder[gd.turnIndex];
+  const isMyTurn = currentTurnId === myId;
+  
+  // Status msg
+  const name = gd.playerNames[currentTurnId] || '?';
+  document.getElementById('status-msg').textContent = isMyTurn ? '🎯 دورك!' : `⌛ دور ${name}`;
+  
+  // Color badge
+  const cb = document.getElementById('current-color-badge');
+  cb.className = `badge ${gd.currentColor}`;
+  const cnames = {red:'🔴 أحمر',blue:'🔵 أزرق',green:'🟢 أخضر',yellow:'🟡 أصفر'};
+  cb.textContent = cnames[gd.currentColor] || gd.currentColor;
+  
+  // Direction
+  document.getElementById('dir-icon').textContent = gd.direction===1?'↻':'↺';
+  
+  // Top card
+  const tc = document.getElementById('top-card-display');
+  const top = gd.topCard;
+  tc.className = `uno-card ${top.color==='wild' ? gd.currentColor : top.color}`;
+  tc.textContent = cardLabel(top);
+  
+  // Other players
+  const opDiv = document.getElementById('other-players');
+  opDiv.innerHTML = '';
+  for(const pid of gd.turnOrder) {
+    if(pid===myId) continue;
+    const pname = gd.playerNames[pid];
+    const count = gd.handCounts[pid] || 0;
+    const isTurn = pid === currentTurnId;
+    let minis = '';
+    for(let i=0;i<Math.min(count,10);i++) minis+=`<div class="op-card-mini"></div>`;
+    opDiv.innerHTML += `<div class="other-player-box ${isTurn?'current-turn':''}">
+      <div class="op-name">${pname}</div>
+      <div class="op-cards">${count} ورقة</div>
+      <div class="op-card-icons">${minis}</div>
+    </div>`;
+  }
+  
+  // My hand
+  document.getElementById('my-card-count').textContent = myHand.length;
+  const handDiv = document.getElementById('my-hand');
+  handDiv.innerHTML = '';
+  for(let i=0;i<myHand.length;i++) {
+    const c = myHand[i];
+    const playable = isMyTurn && canPlay(c, gd);
+    const card = document.createElement('div');
+    card.className = `uno-card hand-card ${c.color==='wild'?'wild':c.color} ${playable?'playable':'not-playable'}`;
+    card.textContent = cardLabel(c);
+    if(playable) card.onclick = () => playCard(i);
+    handDiv.appendChild(card);
+  }
+  
+  // UNO button
+  document.getElementById('uno-call-btn').style.display = (myHand.length===2 && isMyTurn) ? 'block' : 'none';
+}
+
+function canPlay(card, gd) {
+  if(card.value==='wild'||card.value==='wild+4') return true;
+  return card.color===gd.currentColor || card.value===gd.topCard.value;
+}
+
+async function playCard(idx) {
+  if(!gameState) return;
+  const currentTurnId = gameState.turnOrder[gameState.turnIndex];
+  if(currentTurnId !== myId) { toast('مو دورك!','error'); return; }
+  
+  const card = myHand[idx];
+  if(!canPlay(card, gameState)) { toast('هذه الورقة ما تناسب!','error'); return; }
+  
+  const isWild = card.value==='wild'||card.value==='wild+4';
+  
+  // Remove from hand
+  const newHand = [...myHand];
+  newHand.splice(idx, 1);
+  
+  if(isWild) {
+    // Show color picker
+    pendingWild = { card, newHand };
+    document.getElementById('color-picker').style.display='flex';
+    return;
+  }
+  
+  await applyPlay(card, card.color, newHand);
+}
+
+async function chooseColor(color) {
+  document.getElementById('color-picker').style.display='none';
+  if(!pendingWild) return;
+  const { card, newHand } = pendingWild;
+  pendingWild = false;
+  await applyPlay(card, color, newHand);
+}
+
+async function applyPlay(card, chosenColor, newHand) {
+  const gd = gameState;
+  const players = gd.turnOrder;
+  const n = players.length;
+  let nextIdx = (gd.turnIndex + gd.direction + n) % n;
+  let newDirection = gd.direction;
+  let extraDraws = {};
+  let skipNext = false;
+  
+  if(card.value==='reverse') {
+    if(n===2) { skipNext=true; }
+    else { newDirection = -gd.direction; nextIdx = (gd.turnIndex + newDirection + n) % n; }
+  } else if(card.value==='skip') {
+    skipNext = true;
+  } else if(card.value==='+2') {
+    const targetId = players[nextIdx];
+    extraDraws[targetId] = (extraDraws[targetId]||0)+2;
+    skipNext = true;
+  } else if(card.value==='wild+4') {
+    const targetId = players[nextIdx];
+    extraDraws[targetId] = (extraDraws[targetId]||0)+4;
+    skipNext = true;
+  }
+  
+  if(skipNext) nextIdx = (nextIdx + newDirection + n) % n;
+  
+  // Apply extra draws
+  let newHands = { ...gd.hands, [myId]: newHand };
+  let newHandCounts = { ...gd.handCounts, [myId]: newHand.length };
+  let newDeck = [...(gd.deck||[])];
+  
+  for(const [pid, count] of Object.entries(extraDraws)) {
+    const drawn = [];
+    for(let i=0;i<count;i++) {
+      if(!newDeck.length) { toast('الكومة فاضية','info'); break; }
+      drawn.push(newDeck.pop());
+    }
+    newHands[pid] = [...(newHands[pid]||[]), ...drawn];
+    newHandCounts[pid] = newHands[pid].length;
+  }
+  
+  // Check win
+  let status = 'playing';
+  if(newHand.length===0) status='finished';
+  
+  const updates = {
+    topCard: card,
+    currentColor: chosenColor,
+    turnIndex: nextIdx,
+    direction: newDirection,
+    hands: newHands,
+    handCounts: newHandCounts,
+    deck: newDeck,
+    status: status,
+    winner: status==='finished' ? myId : null,
+    lastAction: `${myName} لعب ${cardLabel(card)}`
+  };
+  
+  await dbUpdate(`/rooms/${currentRoomId}/game`, updates);
+}
+
+async function drawFromPile() {
+  if(!gameState) return;
+  const currentTurnId = gameState.turnOrder[gameState.turnIndex];
+  if(currentTurnId !== myId) { toast('مو دورك!','error'); return; }
+  
+  const deck = [...(gameState.deck||[])];
+  if(!deck.length) { toast('الكومة فاضية','info'); return; }
+  
+  const card = deck.pop();
+  const newHand = [...myHand, card];
+  const n = gameState.turnOrder.length;
+  const nextIdx = (gameState.turnIndex + gameState.direction + n) % n;
+  
+  await dbUpdate(`/rooms/${currentRoomId}/game`, {
+    deck: deck,
+    [`hands/${myId}`]: newHand,
+    [`handCounts/${myId}`]: newHand.length,
+    turnIndex: nextIdx,
+    lastAction: `${myName} سحب ورقة`
+  });
+  toast('سحبت ورقة','info');
+}
+
+function callUNO() { toast('UNO! 🃏','success'); }
+
+function showWin(gd) {
+  const overlay = document.getElementById('win-overlay');
+  const winText = document.getElementById('win-text');
+  const winSub = document.getElementById('win-sub');
+  overlay.classList.add('show');
+  if(gd.winner===myId) {
+    winText.className='win-text winner'; winText.textContent='🏆 فزتَ!';
+    winSub.textContent='أنهيت أوراقك - أنت الفائز!';
+  } else {
+    const wname = gd.playerNames[gd.winner]||'؟';
+    winText.className='win-text loser'; winText.textContent='😔 خسرتَ';
+    winSub.textContent=`${wname} فاز اللعبة`;
+  }
+}
+
+function backToLobby() { showScreen('lobby-screen'); loadRooms(); }
+
+// Refresh rooms every 15 sec
+setInterval(()=>{ if(document.getElementById('lobby-screen').classList.contains('active')) loadRooms(); }, 15000);
+
+// Demo mode notice
+window.onload = () => {
+  if(DEMO_MODE) setTimeout(()=>{ toast('وضع التجربة: اللعب على نفس الجهاز فقط. أضف Firebase للعب أونلاين ↓','info'); }, 1000);
+};
+</script>
+</body>
+</html>
